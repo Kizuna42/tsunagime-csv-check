@@ -4,7 +4,7 @@
 // 改行は LF と CRLF（混在可）、先頭の UTF-8 BOM は 1 つだけ読み飛ばす。
 // ID は加工せず完全一致で比べる（先頭ゼロ・前後の空白・大文字小文字はそのまま）。
 // ID もファイルのパスも出力しない。
-import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -117,6 +117,19 @@ function main(argv) {
   return clean ? 0 : 2;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node 24.0/24.1 には import.meta.main がない。argv はリンク名のまま渡される。
+function isEntryByPath() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  if (import.meta.url === pathToFileURL(entry).href) return true;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    // モジュールを読み込んだ側の引数が、ファイルを指すとは限らない。
+    return false;
+  }
+}
+
+if (import.meta.main ?? isEntryByPath()) {
   process.exitCode = main(process.argv.slice(2));
 }

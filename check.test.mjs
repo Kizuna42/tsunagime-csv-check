@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,34 @@ test('sample: same row count, one missing and one duplicated', () => {
     duplicatesInDestination: 1,
   });
   assert.doesNotMatch(r.stdout, /C0/);
+});
+
+test('a symlink to the CLI reports mismatches and rejects missing inputs', { skip: !posix }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'field-guide-'));
+  try {
+    const link = join(dir, 'compare ids.mjs');
+    symlinkSync(script, link);
+    const a = join(here, 'before.txt');
+    const b = join(here, 'after.txt');
+    const linked = (...args) =>
+      spawnSync(process.execPath, [link, ...args], { encoding: 'utf8', timeout: 10_000 });
+    const mismatch = linked(a, b);
+    assert.equal(mismatch.status, 2);
+    assert.equal(mismatch.stdout, runPaths(a, b).stdout);
+    assert.equal(mismatch.stderr, '');
+    assertRejected(linked(a, join(dir, 'secret.txt')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('importing the module never runs the CLI', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', "import './check.mjs'"], {
+    cwd: here, encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, '');
 });
 
 test('identical lists exit 0, order ignored, final newline optional', () => {
