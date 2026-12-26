@@ -68,22 +68,31 @@ export function parseIds(buffer) {
 
 function tally(ids) {
   const counts = new Map();
-  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return counts;
+  let duplicates = 0;
+  for (const id of ids) {
+    const previous = counts.get(id) ?? 0;
+    if (previous === 1) duplicates++;
+    counts.set(id, previous + 1);
+  }
+  return { counts, duplicates };
 }
 
 export function compare(sourceIds, destinationIds) {
   const src = tally(sourceIds);
   const dst = tally(destinationIds);
-  const only = (a, b) => [...a.keys()].filter((id) => !b.has(id)).length;
-  const dups = (m) => [...m.values()].filter((n) => n > 1).length;
+  const [smaller, larger] =
+    src.counts.size <= dst.counts.size ? [src.counts, dst.counts] : [dst.counts, src.counts];
+  let shared = 0;
+  for (const id of smaller.keys()) {
+    if (larger.has(id)) shared++;
+  }
   return {
     sourceRows: sourceIds.length,
     destinationRows: destinationIds.length,
-    onlySource: only(src, dst),
-    onlyDestination: only(dst, src),
-    duplicatesInSource: dups(src),
-    duplicatesInDestination: dups(dst),
+    onlySource: src.counts.size - shared,
+    onlyDestination: dst.counts.size - shared,
+    duplicatesInSource: src.duplicates,
+    duplicatesInDestination: dst.duplicates,
   };
 }
 

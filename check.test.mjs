@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { compare } from './check.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -135,6 +136,22 @@ test('duplicates counted by distinct ID', () => {
   const r = run('a\na\na\nb\nb\n', 'a\nb\n');
   assert.equal(r.status, 2);
   assert.equal(JSON.parse(r.stdout).duplicatesInSource, 2);
+});
+
+test('counts shared and repeated IDs once per side, in either order', () => {
+  const a = ['a', 'a', 'a', 'b', 'c', 'd'];
+  const b = ['a', 'a', 'b', 'b', 'x'];
+  for (const reverse of [false, true]) {
+    const [src, dst] = reverse ? [b, a] : [a, b];
+    assert.deepEqual(compare(src, dst), {
+      sourceRows: src.length,
+      destinationRows: dst.length,
+      onlySource: reverse ? 1 : 2,
+      onlyDestination: reverse ? 2 : 1,
+      duplicatesInSource: reverse ? 2 : 1,
+      duplicatesInDestination: reverse ? 1 : 2,
+    });
+  }
 });
 
 test('different row count with the same distinct IDs exits 2', () => {
